@@ -185,65 +185,108 @@
         </div>
     </div>
 
-    <script>
-        /* --- JavaScript Logic Merged Here --- */
-        // Base URL for the PHP API endpoints
+        <script>
         const API_BASE = 'http://ov3.238.mytemp.website/lakatta/php';
 
-        document.getElementById('loginForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            const username = document.getElementById('username').value;
-            const password = document.getElementById('password').value;
-            const errorMsg = document.getElementById('errorMessage');
-            const loading = document.getElementById('loading');
-            const loginBtn = document.getElementById('loginBtn');
+        // --- Utility Functions ---
 
-            // 1. Reset state and show loading
-            errorMsg.classList.remove('show');
-            loading.classList.add('show');
-            loginBtn.disabled = true;
+        function getUser() {
+            // Check localStorage, but do NOT redirect if not found
+            return JSON.parse(localStorage.getItem('user'));
+        }
 
+        function logout() {
+            localStorage.removeItem('user');
+            // Simply refresh the page to update the navbar state
+            window.location.href = 'index.html';
+        }
+
+        // --- Data Fetching and Rendering Functions (Unchanged) ---
+
+        async function fetchDidYouKnowFact() {
+            // ... (keep the function content as it was) ...
             try {
-                // 2. Make the API call to the PHP login endpoint
-                const response = await fetch(`${API_BASE}/login.php`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ username, password })
-                });
-
+                const response = await fetch(`${API_BASE}/get_fact.php`);
                 const data = await response.json();
 
-                if (data.status === 'success') {
-                    // 3. Success: Save user data to localStorage
-                    localStorage.setItem('user', JSON.stringify({
-                        // Use 'user_id' or 'id' depending on your API's response structure
-                        user_id: data.data.user.user_id || data.data.user.id, 
-                        username: data.data.user.username,
-                        full_name: data.data.user.full_name,
-                        email: data.data.user.email
-                    }));
-                    
-                    // 4. Redirect to the home page
-                    window.location.href = 'index.html';
+                const factElement = document.getElementById('didYouKnowFact');
+
+                if (data.status === 'success' && data.data && data.data.fact) {
+                    factElement.textContent = data.data.fact;
                 } else {
-                    // 5. Failure: Show error message
-                    errorMsg.textContent = data.message || 'Invalid username or password';
-                    errorMsg.classList.add('show');
+                    factElement.textContent = "Bacolod is known as the 'City of Smiles' because of its world-famous MassKara Festival!";
                 }
             } catch (error) {
-                // 6. Network/System Error
-                console.error('Login error:', error);
-                errorMsg.textContent = 'Network error. Please try again.';
-                errorMsg.classList.add('show');
-            } finally {
-                // 7. Always hide loading and re-enable button
-                loading.classList.remove('show');
-                loginBtn.disabled = false;
+                console.error('Error fetching fact:', error);
+                document.getElementById('didYouKnowFact').textContent = "Bacolod is known as the 'City of Smiles' because of its world-famous MassKara Festival!";
             }
-        });
+        }
+
+        async function fetchRecommendations(userId) {
+            const listElement = document.getElementById('recommendationsList');
+            const noRecMessage = document.getElementById('noRecommendationsMessage');
+            listElement.innerHTML = ''; 
+            noRecMessage.style.display = 'none';
+
+            try {
+                // Pass a generic 0 or the actual userId if available for future server logic
+                const userParam = userId ? `?user_id=${userId}` : '';
+                const response = await fetch(`${API_BASE}/get_recommendations.php${userParam}`); 
+                const data = await response.json();
+
+                if (data.status === 'success' && data.data && data.data.places && data.data.places.length > 0) {
+                    data.data.places.forEach(place => {
+                        listElement.innerHTML += `
+                            <div class="recommendation-item">
+                                <a href="details.html?place_id=${place.place_id}" style="text-decoration: none; color: inherit;">
+                                    <div class="rec-image-container">
+                                        <img src="${place.image_url}" alt="${place.title}" class="rec-image" onerror="this.src='https://via.placeholder.com/250x120?text=Lakat+Ta'">
+                                    </div>
+                                    <div class="rec-details">
+                                        <h4>${place.title}</h4>
+                                        <p>${place.short_description}</p>
+                                    </div>
+                                </a>
+                            </div>
+                        `;
+                    });
+                } else {
+                    noRecMessage.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Error fetching recommendations:', error);
+                noRecMessage.style.display = 'block';
+                noRecMessage.textContent = 'Could not load recommendations. Please try again later.';
+            }
+        }
+
+
+        // --- Main Execution Block (Simplified) ---
+
+        const user = getUser();
+        const navLinks = document.querySelector('.nav-links');
+        
+        // 1. Update navbar logic (Login/Logout toggle)
+        if (user) {
+            // Show welcome message and logout button
+            navLinks.innerHTML += `
+                <li style="color: var(--text-secondary);">Welcome, ${user.full_name.split(' ')[0]}</li>
+                <li><a href="#" onclick="logout()">Logout</a></li>
+            `;
+            // Update the recommendation header if the user is logged in
+            document.getElementById('userNamePlaceholder').textContent = user.full_name.split(' ')[0];
+        } else {
+            // Show generic login button if not logged in
+            navLinks.innerHTML += `
+                <li><a href="login.html">Login</a></li>
+            `;
+            // Change the personalized greeting to a general one
+            document.getElementById('userNamePlaceholder').textContent = 'Traveler';
+        }
+
+        // 2. Load dynamic content immediately for all users
+        fetchDidYouKnowFact();
+        fetchRecommendations(user ? user.user_id : null); // Still pass user ID if available
     </script>
 </body>
 </html>
